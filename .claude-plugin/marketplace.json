@@ -1,0 +1,11 @@
+{
+  "name": "pdf-layout-translate-skill",
+  "owner": { "name": "hudson-lulu" },
+  "plugins": [
+    {
+      "name": "pdf-layout-translate",
+      "source": "./",
+      "description": "把文献 PDF 原位翻译成需要的语言：译文落在原文位置，图、公式和参考文献保持原样，并输出左右对照版。"
+    }
+  ]
+}
