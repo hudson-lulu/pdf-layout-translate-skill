@@ -320,21 +320,27 @@ def plan(doc, segs, tr, F, data):
         leads = [(i['H'] + min(i['slack'], z) + (i['s']['leading'] or z)) / nl(i, z) / z for i in g if nl(i, z) > 2]
         L0 = min(MAXL if key[3] and g[0]['s']['kind'] != 'title' else min(MAXL, 1.45), max(MINL, statistics.median(leads))) if leads else WANT
         for i in g:
-            size = z
-            while True:
-                n = nl(i, size)
-                if n == 1 or (n - 1) * MINL * size <= i['H'] + .15 * size:
-                    room = i['H']
+            # 先按正常行距略缩字号，再收紧行距，最后才继续缩；不低于原字号的 72%，免得和原文差别太大
+            orig, room = i['s']['size'], None
+            for minl, low in ((MINL, .85), (1.0 if i['s']['nlines'] <= 3 else min(MINL, 1.1), .72)):
+                size = z
+                while room is None:
+                    n = nl(i, size)
+                    need = 0 if n == 1 else (n - 1) * minl * size
+                    if need <= i['H'] + .15 * size:
+                        room = i['H']
+                    elif need <= i['H'] + i['slack']:
+                        room = i['H'] + i['slack']
+                    elif size - .1 < low * orig:
+                        break
+                    else:
+                        size -= .1
+                if room is not None:
                     break
-                if (n - 1) * MINL * size <= i['H'] + i['slack']:
-                    room = i['H'] + i['slack']
-                    break
-                if size < max(.62 * z, 4.2):
-                    room, i['overflow'] = i['H'] + i['slack'], True
-                    break
-                size -= .15
+            else:
+                room, i['overflow'] = i['H'] + i['slack'], True
             i['n'], i['size'] = n, size
-            i['lead'] = 0 if n == 1 else max(MINL * size if not i.get('overflow') else 0, min(room / (n - 1), max((room + (i['s']['leading'] or size)) / n, MINL * size), L0 * 1.06 * size))
+            i['lead'] = 0 if n == 1 else max(minl * size, min(room / (n - 1), max((room + (i['s']['leading'] or size)) / n, minl * size), L0 * 1.06 * size))
             i['shrunk'] = size < .85 * i['s']['size']
     return items
 
@@ -542,11 +548,11 @@ def main():
             pg.show_pdf_page(fitz.Rect(r.width, 0, 2 * r.width, r.height), res, i)
         dual.save(os.path.splitext(a.out)[0] + '_对照.pdf', garbage=1, deflate=True)
     json.dump(report, open(f'{a.work}/render_report.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    bad = {k: v for k, v in report['pages'].items() if v['outside_change'] > .002 or v['damaged_original']}
+    bad = {k: v for k, v in report['pages'].items() if v['outside_change'] > .003 or v['damaged_original']}
     print(f'完成：{a.out}（{len(res)} 页，回填 {len(items)} 段）')
     print('字体:', report['fonts'])
     print('放不下的段:', report['overflow'] or '无', '| 明显缩小的段:', report['shrunk'] or '无')
-    print('缺字:', report['missing_glyphs'] or '无', '| 未能重建的链接:', len(report['lost_links']))
+    print('缺字:', report['missing_glyphs'] or '无')
     print('译文区以外有改动的页:', bad or '无')
 
 

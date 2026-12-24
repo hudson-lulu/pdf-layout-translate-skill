@@ -16,6 +16,10 @@ AFTER_REF = re.compile(r'^\W*(acknowledge?ments?|author contributions?|competing
                        r'publisher|reporting summary|highlights|online content|peer review)', re.I)
 REFITEM = re.compile(r"^\[?\d{1,3}[\].]?\s+[A-Z][\w'’\-]+(\s[A-Z][\w'’\-]+)?,?\s+([A-Z]\.?[\s\-,]*){1,4}.*\b(19|20)\d\d\b", re.S)
 BULLET = '•●▪◦○◯❍■□◆◇➢►✓'
+# 首页的刊名标志和本文引用行，留原文
+MASTHEAD = re.compile(r'^(nature|cell|science|the lancet|lancet|jama|bmj|the bmj|blood|immunity|neuron|cancer cell|molecular cell|developmental cell|current biology|'
+                      r'the embo journal|embo reports|genome biology|elife|pnas|plos \w+|npj [\w ]+)(\s+(?!line|type|cycle|death|fate)[a-z&]+){0,3}$', re.I)
+CITELINE = re.compile(r'^.{2,60},\s*(19|20)\d\d,\s*[A-Z][\w &]+\s\d+,\s*\w+\b.*(©|published by)', re.I)
 # PMC 等仓储页加在首页的说明，不属于论文内容
 REPO = re.compile(r'^(author manuscript|hhs public access|published in final edited form as\b.*|.{0,80}\b(19|20)\d\d\b.{0,80}\bdoi:?\s*10\.\d{4}\S+)$', re.I)
 SPACES = re.compile(r'[\u00a0\u2000-\u200a\u202f\u205f\u3000\t\r\n ]+')
@@ -93,9 +97,48 @@ def make_line(spans):
     font, fn = fonts.most_common(1)[0]
     # 用基线和字号推行框，避免字体自带的超大行高（如 MyriadPro）把相邻段落算成重叠
     x0, x1 = min(s['bbox'][0] for s in vis), max(s['bbox'][2] for s in vis)
-    return dict(spans=spans, font=font, pure=fn > .8 * sum(fonts.values()), size=size, base=base, bold=bold, color=col.most_common(1)[0][0],
+    return dict(spans=spans, hard=bool(vis[-1].get('hard')), font=font, pure=fn > .8 * sum(fonts.values()), size=size, base=base, bold=bold, color=col.most_common(1)[0][0],
                 bbox=[x0, base - size * .78, x1, base + size * .22],
                 text=clean(''.join(s['text'] for s in spans)).strip())
+
+
+def hard_hyphens(spans):
+    """有些出版社在真连字符后再放一个软连字符，行末断词则只有连字符。去掉多余的那个，并记住行末是真连字符。"""
+    prev = None
+    for s in spans:
+        keep = []
+        for c in s['chars']:
+            if c['c'] == '\u00ad' and prev and prev[1]['c'] == '-':
+                prev[0]['hard'] = prev[1]
+                continue
+            keep.append(c)
+            if not c['c'].isspace():
+                prev = (s, c)
+        s['chars'] = keep
+    for s in spans:
+        if s.get('hard') is not None:
+            s['hard'] = s['hard'] is prev[1]
+    return spans
+
+
+def peel_bullets(lines):
+    """项目符号与后面的文字分开：符号留在原处不动，只翻译文字，颜色和大小就不会变。"""
+    out = []
+    for ln in lines:
+        vis = [s for s in ln['spans'] if s['text'].strip()]
+        if len(vis) > 1 and clean(vis[0]['text']).strip() in tuple(BULLET) and vis[1]['bbox'][0] - vis[0]['bbox'][0] > .7 * ln['size']:
+            i = next(k for k, s in enumerate(ln['spans']) if s is vis[0])
+            j = next(k for k, s in enumerate(ln['spans']) if s is vis[1])
+            head = dict(vis[1], text=vis[1]['text'].lstrip())          # 去掉开头空格，文字起点才准
+            if head.get('ink') is not None:
+                head['bbox'] = (head['ink'], *vis[1]['bbox'][1:])
+            for part in (ln['spans'][:i + 1], [head] + ln['spans'][j + 1:]):
+                m = make_line(part)
+                m.update({k: v for k, v in ln.items() if k not in m})
+                out.append(m)
+        else:
+            out.append(ln)
+    return out
 
 
 def split_slant(s, level):
@@ -110,7 +153,8 @@ def split_slant(s, level):
             runs.append((sl, [c]))
     out = []
     for sl, cs in runs:
-        x = dict(s, text=''.join(c['c'] for c in cs), flags=s['flags'] | 2 if sl else s['flags'])
+        x = dict(s, text=''.join(c['c'] for c in cs), flags=s['flags'] | 2 if sl else s['flags'],
+                 ink=next((c['bbox'][0] for c in cs if not c['c'].isspace()), None))
         if len(runs) > 1:
             x['origin'] = cs[0]['origin']
             x['bbox'] = (min(c['bbox'][0] for c in cs), min(c['bbox'][1] for c in cs), max(c['bbox'][2] for c in cs), max(c['bbox'][3] for c in cs))
@@ -127,7 +171,7 @@ def page_lines(page):
         if b['type'] != 0:
             continue
         for l in b['lines']:
-            l['spans'] = [x for s in l['spans'] for x in split_slant(s, abs(l['dir'][0] - 1) < .01)]
+            l['spans'] = [x for s in hard_hyphens(l['spans']) for x in split_slant(s, abs(l['dir'][0] - 1) < .01)]
         cur = []
         for l in b['lines']:
             if abs(l['dir'][0] - 1) > .01 or all(s.get('alpha', 255) == 0 for s in l['spans']):
@@ -176,7 +220,7 @@ def page_lines(page):
             rows = collections.Counter(round(x['base']) for x in cur)
         for x in cur:
             x['tab'] = tab or rows[round(x['base'])] > 2
-        out += cur
+        out += peel_bullets(cur)
     return out, skipped
 
 
@@ -332,7 +376,7 @@ def render_text(lines):
         if li < len(lines) - 1 and runs:
             nxt = lines[li + 1]['text'][:1]
             last = runs[-1][1].rstrip()
-            if re.search(r'[A-Za-z]-$', last) and nxt.islower():
+            if re.search(r'[A-Za-z]-$', last) and nxt.islower() and not lines[li].get('hard'):
                 runs[-1][1] = last[:-1]                             # 行末连字符
             elif re.search(r'[\u3040-\u9fff，。、；：）]$', last) and re.match(r'[\u3040-\u9fff（]', nxt):
                 runs[-1][1] = last
@@ -468,6 +512,12 @@ def classify(segs, regions, areas, npages, refs_on):
             kind, tr = 'url', False
         elif kind != 'reference' and s['page'] == first and REPO.match(t):
             kind, tr = 'header', False
+        elif s['page'] == first and s is not title and s['nlines'] <= 3 and (CITELINE.match(t) or s['nlines'] == 1 and MASTHEAD.match(t) and (not title or r.y1 < title['bbox'][1])):
+            kind, tr = 'header', False
+        elif words >= 3 and s['size'] < .85 * body and all(re.fullmatch(r'[A-Z][A-Z0-9\-]+[a-z]?\d*', w) for w in t.split()) and sum(bool(re.search(r'\d', w)) for w in t.split()) >= .5 * words:
+            kind, tr = 'symbol', False                             # 图里成串的基因名
+        elif '\ufffd' in t and words <= 5:
+            kind, tr = 'symbol', False                             # 读不出字符的公式碎片，照抄只会写坏
         elif kind == 'table' and (re.match(r'(cat(alog(ue)?)?\b\.?\s*(#|no\b|num)|RRID\b|AB_\d|GSE\d|N/?A$)', t, re.I) or
                                   re.search(r'\d', t) and all(re.search(r'\d', w) or re.fullmatch(r'[\W\d]*[A-Z]{1,5}[\W\d]*', w) for w in t.split())):
             kind, tr = 'symbol', False                             # 货号、编号、纯型号的单元格没有可译内容

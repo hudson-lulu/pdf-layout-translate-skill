@@ -5,10 +5,11 @@ python3 run.py extract 论文.pdf 工作目录
 python3 run.py tweak   工作目录 --skip s0003
 python3 run.py check   工作目录 --lang zh
 python3 run.py render  工作目录 输出.pdf --lang zh
+python3 run.py learn   scan|add|backup|verify|clean|pack …   用新论文更新本技能
 """
 import os, subprocess, sys
 
-STEPS = ('extract', 'tweak', 'check', 'render')
+STEPS = ('extract', 'tweak', 'check', 'render', 'learn')
 
 
 def ready(py):
