@@ -344,5 +344,22 @@
  "radiation-induced brain injury": "放射性脑损伤|辐射诱导的脑损伤|放射诱导的脑损伤",
  "non-homologous end joining": "非同源末端连接",
  "homologous recombination": "同源重组",
- "co-expression network": "共表达网络"
+ "co-expression network": "共表达网络",
+ "radiation-induced lung injury": "放射性肺损伤|辐射诱导的肺损伤",
+ "innate lymphoid cell": "固有淋巴细胞|先天淋巴细胞",
+ "adoptive transfer": "过继转移",
+ "type i interferon": "I型干扰素|I 型干扰素",
+ "stereotactic body radiation therapy": "立体定向体部放疗|立体定向体部放射治疗",
+ "radioprotectant": "辐射防护剂",
+ "radioprotection": "辐射防护|放射防护",
+ "striatum": "纹状体",
+ "medium spiny neuron": "中等多棘神经元|中型多棘神经元",
+ "mitochondrial uncoupling": "线粒体解偶联",
+ "re-epithelialization": "再上皮化",
+ "silk fibroin": "丝素蛋白|丝素",
+ "conditioned medium": "条件培养基",
+ "myeloid-derived suppressor cell": "髓源性抑制细胞|髓系来源抑制细胞",
+ "immune checkpoint blockade": "免疫检查点阻断",
+ "scratch assay": "划痕实验|划痕试验",
+ "xenograft": "异种移植"
 }
