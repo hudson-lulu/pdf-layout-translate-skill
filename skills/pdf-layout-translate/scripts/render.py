@@ -275,7 +275,11 @@ def plan(doc, segs, tr, F, data):
         align = s['align']
         host = next((o['bbox'] for o in cols if o is not s and s['nlines'] == 1 and not s['tab'] and
                      abs((o['bbox'][0] + o['bbox'][2] - x0 - x1) / 2) < 3 and x0 > o['bbox'][0] + 2 * s['size']), None)
-        if host:
+        # 左边对齐同一条线的邻段（目录、小标题清单、同样缩进的段首）说明它本来就靠左，只是长度碰巧居中；人工指定过对齐的也不改。
+        # 没有完整单词的是公式碎片，仍按居中处理
+        flush = re.search(r'[^\W\d_]{4,}', TAG.sub('', s['text'])) and any(o is not s and abs(o['bbox'][0] + max(o['indent'], 0) - x0) < 1.5 and abs(o['bbox'][1] - y0) < 15 * s['size']
+                    and abs((o['bbox'][0] + o['bbox'][2] - x0 - x1) / 2) > 3 for o in allp[s['page']])
+        if host and not flush and not s.get('align_set'):
             align = 'center'
         band = [o for o in others if o[1] < y1 - 1 and o[3] > y0 + 1]
         if align == 'center':

@@ -33,7 +33,7 @@ python3 "SKILL/scripts/run.py" extract "论文.pdf" "WORK" --lang zh
 python3 "SKILL/scripts/run.py" tweak "WORK" --skip s0012,s0013 --translate s0040 --merge s0051,s0052 --align s0003=center
 ```
 
-`--skip` 保留原文，`--translate` 改为翻译，`--merge` 合并同页被拆开的一段（可重复写）。常见情况：图内标签被框成彩色就 skip；一个句子被拆成两框就 merge。修正分段要在翻译之前做，因为合并后段号会变少。
+`--skip` 保留原文，`--translate` 改为翻译，`--merge` 合并同页被拆开的一段（可重复写）。`--align` 指定对齐，可用逗号写多个（`s0003=left,s0004=center`）。常见情况：图内标签被框成彩色就 skip；一个句子被拆成两框就 merge。修正分段要在翻译之前做，因为合并后段号会变少。
 
 不能看图时，直接读 batches：一段里只有基因名、坐标轴文字或零散单词，多半是图内标签，应 skip。
 

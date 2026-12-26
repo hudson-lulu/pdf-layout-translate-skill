@@ -42,8 +42,8 @@
 
 | 文件 | 内容 |
 |---|---|
-| `terms-zh.json` | 363 条中文术语，以生物医学为主 |
-| `traps-zh.json` | 54 条常见错译，命中就报错，例如把 digital ulcer 译成“数字溃疡” |
+| `terms-zh.json` | 391 条中文术语，以生物医学为主 |
+| `traps-zh.json` | 55 条常见错译，命中就报错，例如把 digital ulcer 译成“数字溃疡” |
 | `rules.json` | 缩写拦截门槛等数值 |
 
 ## 使用前请知道

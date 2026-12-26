@@ -22,6 +22,7 @@ MASTHEAD = re.compile(r'^(nature|cell|science|the lancet|lancet|jama|bmj|the bmj
 CITELINE = re.compile(r'^.{2,60},\s*(19|20)\d\d,\s*[A-Z][\w &]+\s\d+,\s*\w+\b.*(©|published by)', re.I)
 # PMC 等仓储页加在首页的说明，不属于论文内容
 REPO = re.compile(r'^(author manuscript|hhs public access|published in final edited form as\b.*|.{0,80}\b(19|20)\d\d\b.{0,80}\bdoi:?\s*10\.\d{4}\S+)$', re.I)
+CONTROL = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')       # 列表缩进等处夹带的不可见控制符，译文字体里没有，会报缺字
 SPACES = re.compile(r'[\u00a0\u2000-\u200a\u202f\u205f\u3000\t\r\n ]+')
 LIG = {'ﬁ': 'fi', 'ﬂ': 'fl', 'ﬀ': 'ff', 'ﬃ': 'ffi', 'ﬄ': 'ffl', 'ﬅ': 'st', 'ﬆ': 'st', '\u00ad': '-', '\u200b': '', '\ufeff': ''}
 
@@ -33,7 +34,7 @@ SYMBOL.update({0xF020 + i: chr(0x20 + i) for i in range(0x20) if 0xF020 + i not 
 
 
 def clean(t):
-    t = t.translate(SYMBOL)
+    t = CONTROL.sub('', t.translate(SYMBOL))
     for a, b in LIG.items():
         t = t.replace(a, b)
     return SPACES.sub(' ', t)

@@ -13,7 +13,7 @@ def main():
     ap.add_argument('--skip', default='', help='保留原文不翻译')
     ap.add_argument('--translate', default='', help='改为翻译')
     ap.add_argument('--merge', action='append', default=[], help='把同页相邻段合并成第一段，可重复')
-    ap.add_argument('--align', action='append', default=[], help='id=left|center|justify')
+    ap.add_argument('--align', action='append', default=[], help='id=left|center|justify，可用逗号写多个')
     a = ap.parse_args()
     f = f'{a.work}/segments.json'
     data = json.load(open(f, encoding='utf-8'))
@@ -44,8 +44,11 @@ def main():
             del by[s['id']]
         first['translate'] = True
     for m in a.align:
-        i, v = m.split('=')
-        get(i)['align'] = v
+        for one in filter(None, m.split(',')):
+            i, v = one.split('=')
+            if v not in ('left', 'center', 'justify'):
+                raise SystemExit(f'对齐方式只能是 left、center、justify: {one}')
+            get(i).update(align=v, align_set=True)
     for s in data['segments']:
         if s.get('joins_next') and (s['joins_next'] not in by or not by[s['joins_next']]['translate']):
             s['joins_next'] = None
