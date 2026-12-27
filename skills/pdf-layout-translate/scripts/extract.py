@@ -307,6 +307,10 @@ def continues(seg, ln, lead, rules=()):
         return False
     if p['color'] != ln['color'] and len(ln['text']) > 12 and len(p['text']) > 12:
         return False
+    # 全大写的彩色大标题下面紧跟另一种颜色的小标题（RESULTS / Wnt signaling…）：各自成段
+    if p['bold'] and p['color'] != ln['color'] and len(seg) <= 2 and any(len(re.findall(r'[A-Z]', x['text'])) >= 4 and x['text'].isupper() for x in (p, ln)) and \
+            all(s['color'] == x['color'] for x in (p, ln) for s in x['spans'] if s['text'].strip()):
+        return False
     # 整行换了字体（常见于小标题接正文），即使字体名看不出粗细也断开
     if ln['pure'] and ln['font'] != seg[0]['font'] and all(l['pure'] and l['font'] == seg[0]['font'] for l in seg) and len(ln['text']) > 15 and \
             len(seg) <= 4 and (not re.search('ital|obliq|\\.I$', seg[0]['font'] + ln['font'], re.I) or max(l['bbox'][2] for l in seg + [ln]) - p['bbox'][2] > .8 * ln['size']):
