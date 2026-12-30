@@ -15,6 +15,8 @@ AFTER_REF = re.compile(r'^\W*(acknowledge?ments?|author contributions?|competing
                        r'supplementary|supporting information|appendix|additional information|data availability|funding|figure legends?|extended data|'
                        r'publisher|reporting summary|highlights|online content|peer review)', re.I)
 REFITEM = re.compile(r"^\[?\d{1,3}[\].]?\s+[A-Z][\w'’\-]+(\s[A-Z][\w'’\-]+)?,?\s+([A-Z]\.?[\s\-,]*){1,4}.*\b(19|20)\d\d\b", re.S)
+# 分行列出的稿件日期（Submitted 6 March 2026 / Accepted …），每行各自成段
+DATELINE = re.compile(r'^(re-?submitted|submitted|received|revised|accepted|published)\b[^.;]{0,30}\d.*\b(19|20)\d\d\W*$', re.I)
 BULLET = '•●▪◦○◯❍■□◆◇➢►✓'
 # 首页的刊名标志和本文引用行，留原文
 MASTHEAD = re.compile(r'^(nature|cell|science|the lancet|lancet|jama|bmj|the bmj|blood|immunity|neuron|cancer cell|molecular cell|developmental cell|current biology|'
@@ -292,6 +294,18 @@ def first_word_w(line):
     return (line['bbox'][2] - line['bbox'][0]) * len(w) / max(1, len(t))
 
 
+def tail_plain(line):
+    """这一行开头是粗体、结尾已转为正体。"""
+    v = [s for s in line['spans'] if s['text'].strip()]
+    return len(v) > 1 and is_bold(v[0]) and not is_bold(v[-1])
+
+
+def head_bold(line):
+    """这一行以粗体开头、后面多是正体（粗体标题的最后几个词）。"""
+    v = [s for s in line['spans'] if s['text'].strip()]
+    return len(v) > 1 and is_bold(v[0]) and len(v[0]['text'].strip()) > 2 and not is_bold(v[-1])
+
+
 def continues(seg, ln, lead, rules=()):
     """ln 是否接在 seg 的最后一行后面、属于同一段。"""
     p = seg[-1]
@@ -299,11 +313,15 @@ def continues(seg, ln, lead, rules=()):
         return False
     if ln['text'][:1] in BULLET or p['text'] in BULLET:               # 项目符号总是新的一条
         return False
+    if DATELINE.match(p['text']) and (DATELINE.match(ln['text']) or re.match(r'(doi:?\s*)?(https?://|10\.\d{4})', ln['text'], re.I)):
+        return False
     # 脚注、单位按编号逐条另起：14These authors… / 15These authors…
     m, q = (re.match(r'^(\d{1,2}|[*†‡§¶#])\s?(?=[A-Z][a-z])', x['text']) for x in (ln, seg[0]))
     if m and q and (not q.group(1).isdigit() or not m.group(1).isdigit() or int(m.group(1)) == int(q.group(1)) + 1):
         return False
-    if abs(p['size'] - ln['size']) > .07 * p['size'] + .05 or p['bold'] != ln['bold']:
+    # 图注的粗体标题常在一行中间结束：分界那一行粗细混排，前后仍是同一段，粗体由 <b> 标出
+    runin = p['bold'] and not ln['bold'] and CAPTION.match(seg[0]['text']) and all(x['bold'] for x in seg) and (tail_plain(p) or head_bold(ln))
+    if abs(p['size'] - ln['size']) > .07 * p['size'] + .05 or p['bold'] != ln['bold'] and not runin:
         return False
     if p['color'] != ln['color'] and len(ln['text']) > 12 and len(p['text']) > 12:
         return False
@@ -312,7 +330,7 @@ def continues(seg, ln, lead, rules=()):
             all(s['color'] == x['color'] for x in (p, ln) for s in x['spans'] if s['text'].strip()):
         return False
     # 整行换了字体（常见于小标题接正文），即使字体名看不出粗细也断开
-    if ln['pure'] and ln['font'] != seg[0]['font'] and all(l['pure'] and l['font'] == seg[0]['font'] for l in seg) and len(ln['text']) > 15 and \
+    if not runin and ln['pure'] and ln['font'] != seg[0]['font'] and all(l['pure'] and l['font'] == seg[0]['font'] for l in seg) and len(ln['text']) > 15 and \
             len(seg) <= 4 and (not re.search('ital|obliq|\\.I$', seg[0]['font'] + ln['font'], re.I) or max(l['bbox'][2] for l in seg + [ln]) - p['bbox'][2] > .8 * ln['size']):
         return False
     dy = ln['base'] - p['base']
@@ -351,6 +369,8 @@ def render_text(lines):
     """拼接成带标记的文本。标记：<b> <i> <sup> <sub> <a>（与正文颜色不同的引文/链接）。"""
     n = sum(len(l['text']) for l in lines)
     seg_bold = sum(len(l['text']) for l in lines if l['bold']) > .6 * n
+    if CAPTION.match(lines[0]['text']) and not lines[-1]['bold']:      # 图注：粗体标题接正体正文，逐处标 <b>，不整段加粗
+        seg_bold = False
     main = collections.Counter()
     for l in lines:
         main[l['color']] += len(l['text'])
@@ -402,6 +422,7 @@ def render_text(lines):
     while n != out:                                                # 合并相邻同类标记，译者少抄一堆括号
         n = out
         out = re.sub(r'</(b|i|sup|sub)><\1>', '', out)
+        out = re.sub(r'</b>([⁺⁻ ]*(?:ff?[il]?)?)<b>', r'\1', out)    # 连字、上标号借用了别的字体，粗体不算中断
     out = SPACES.sub(' ', out).strip()
     return out, seg_bold, italic_all, main, acol
 
